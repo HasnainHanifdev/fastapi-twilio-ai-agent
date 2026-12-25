@@ -1,15 +1,15 @@
-import httpx
-import json
+import os
+import traceback
+from openai import AsyncOpenAI
 
-# Ollama's default local API endpoint
-OLLAMA_API_URL = "http://localhost:11434/api/chat"
-MODEL_NAME = "qwen2.5"
+MODEL_NAME = "qwen/qwen-2.5-72b-instruct"
+
+client = AsyncOpenAI(
+    base_url="https://openrouter.ai/api/v1",
+    api_key=os.environ.get("OPENROUTER_API_KEY"),
+)
 
 async def get_ai_response(user_message: str) -> str:
-    """
-    Sends the user's message to the local Ollama AI and returns the response.
-    Includes strict system prompts to ensure the AI acts as a professional dispatcher.
-    """
     system_prompt = """
     You are an AI dispatcher for an emergency home services company (HVAC, Plumbing, Roofing).
     Your goal is to qualify leads and gather information.
@@ -21,25 +21,25 @@ async def get_ai_response(user_message: str) -> str:
     5. ONLY reply with the text message to send back. Do not use JSON or markdown.
     """
 
-    payload = {
-        "model": MODEL_NAME,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message}
-        ],
-        "stream": False # We want the full response at once
-    }
-
     try:
-        # Use async httpx to call the local Ollama API
-        async with httpx.AsyncClient() as client:
-            response = await client.post(OLLAMA_API_URL, json=payload, timeout=60.0)
-            response.raise_for_status()
-            
-            # Parse the JSON response from Ollama
-            data = response.json()
-            return data["message"]["content"].strip()
-            
+        # Debug: Verify the key is loading (prints first 15 chars)
+        api_key = os.environ.get("OPENROUTER_API_KEY")
+        print(f"[DEBUG] API Key loaded: {api_key[:15]}...")
+
+        response = await client.chat.completions.create(
+            model=MODEL_NAME,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message}
+            ],
+            temperature=0.3,
+            max_tokens=200,
+        )
+        
+        return response.choices[0].message.content.strip()
+        
     except Exception as e:
-        # Fallback message if the AI crashes or is offline
+        # Print the FULL traceback so we know exactly what failed
+        print(f"[ERROR] AI inference failed!")
+        print(traceback.format_exc())
         return "Thank you for contacting us. A human dispatcher will call you back shortly."
